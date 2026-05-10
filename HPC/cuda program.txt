@@ -1,0 +1,194 @@
+// vector_add.cu
+#include <iostream>
+using namespace std;
+
+__global__ void vectorAdd(int *A, int *B, int *C, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n)
+        C[i] = A[i] + B[i];
+}
+
+int main() {
+    int n = 1024;
+    int size = n * sizeof(int);
+
+    int *A, *B, *C;
+    int *d_A, *d_B, *d_C;
+
+    // Host memory
+    A = (int*)malloc(size);
+    B = (int*)malloc(size);
+    C = (int*)malloc(size);
+
+    for (int i = 0; i < n; i++) {
+        A[i] = i;
+        B[i] = i;
+    }
+
+    cout << "Vector A (first 10): ";
+    for (int i = 0; i < 10; i++)
+        cout << A[i] << " ";
+    cout << endl;
+
+    cout << "Vector B (first 10): ";
+    for (int i = 0; i < 10; i++)
+        cout << B[i] << " ";
+    cout << endl;
+
+    // Device memory
+    cudaMalloc(&d_A, size);
+    cudaMalloc(&d_B, size);
+    cudaMalloc(&d_C, size);
+
+    cudaMemcpy(d_A, A, size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_B, B, size, cudaMemcpyHostToDevice);
+
+    vectorAdd<<<(n+255)/256, 256>>>(d_A, d_B, d_C, n);
+
+    cudaMemcpy(C, d_C, size, cudaMemcpyDeviceToHost);
+
+    cout << "Result (first 10): ";
+    for (int i = 0; i < 10; i++)
+        cout << C[i] << " ";
+
+    cudaFree(d_A); cudaFree(d_B); cudaFree(d_C);
+    free(A); free(B); free(C);
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+// vector_matrix.cu
+#include <iostream>
+using namespace std;
+
+#define N 3
+
+__global__ void vecMat(int *vec, int *mat, int *res) {
+    int col = threadIdx.x;
+
+    res[col] = 0;
+    for (int i = 0; i < N; i++) {
+        res[col] += vec[i] * mat[i * N + col];
+    }
+}
+
+int main() {
+    int vec[N] = {1, 2, 3};
+    int mat[N*N] = {1,2,3,4,5,6,7,8,9};
+    int res[N];
+
+     cout << "Vector:\n";
+    for (int i = 0; i < N; i++)
+        cout << vec[i] << " ";
+    cout << endl;
+
+    cout << "Matrix:\n";
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < N; j++) {
+            cout << mat[i * N + j] << " ";
+        }
+        cout << endl;
+    }
+    
+    int *d_vec, *d_mat, *d_res;
+
+    cudaMalloc(&d_vec, N*sizeof(int));
+    cudaMalloc(&d_mat, N*N*sizeof(int));
+    cudaMalloc(&d_res, N*sizeof(int));
+
+    cudaMemcpy(d_vec, vec, N*sizeof(int), cudaMemcpyHostToDevice);
+    cudaMemcpy(d_mat, mat, N*N*sizeof(int), cudaMemcpyHostToDevice);
+
+    vecMat<<<1, N>>>(d_vec, d_mat, d_res);
+
+    cudaMemcpy(res, d_res, N*sizeof(int), cudaMemcpyDeviceToHost);
+
+    cout << "Result: ";
+    for (int i = 0; i < N; i++)
+        cout << res[i] << " ";
+
+    cudaFree(d_vec); cudaFree(d_mat); cudaFree(d_res);
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+// matrix_mul.cu
+#include <iostream>
+using namespace std;
+
+#define N 3
+
+__global__ void matrixMul(int *A, int *B, int *C) {
+    int row = threadIdx.y;
+    int col = threadIdx.x;
+
+    C[row*N + col] = 0;
+
+    for (int k = 0; k < N; k++) {
+        C[row*N + col] += A[row*N + k] * B[k*N + col];
+    }
+}
+
+int main() {
+    int A[N*N] = {1,2,3,4,5,6,7,8,9};
+    int B[N*N] = {1,0,0,1,1,0,0,1,1};
+    int C[N*N];
+
+    cout << "Matrix A:\n";
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < N; j++) {
+            cout << A[i * N + j] << " ";
+        }
+        cout << endl;
+    }
+
+    cout << "\nMatrix B:\n";
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < N; j++) {
+            cout << B[i * N + j] << " ";
+        }
+        cout << endl;
+    }
+    
+    int *d_A, *d_B, *d_C;
+
+    cudaMalloc(&d_A, N*N*sizeof(int));
+    cudaMalloc(&d_B, N*N*sizeof(int));
+    cudaMalloc(&d_C, N*N*sizeof(int));
+
+    cudaMemcpy(d_A, A, N*N*sizeof(int), cudaMemcpyHostToDevice);
+    cudaMemcpy(d_B, B, N*N*sizeof(int), cudaMemcpyHostToDevice);
+
+    dim3 threads(N, N);
+    matrixMul<<<1, threads>>>(d_A, d_B, d_C);
+
+    cudaMemcpy(C, d_C, N*N*sizeof(int), cudaMemcpyDeviceToHost);
+
+    cout << "Result Matrix:\n";
+    for (int i = 0; i < N*N; i++) {
+        cout << C[i] << " ";
+        if ((i+1)%N == 0) cout << endl;
+    }
+
+    cudaFree(d_A); cudaFree(d_B); cudaFree(d_C);
+
+    return 0;
+}
